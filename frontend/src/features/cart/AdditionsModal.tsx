@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from "react"
-import { createPortal } from "react-dom"
 import { Plus, Minus, X, Maximize2 } from "lucide-react"
 import {
   Dialog,
@@ -11,7 +10,6 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
-import { ModalShell } from "@/components/ui/modal-shell"
 import type { MenuItem } from "@/types/restaurant"
 import { createCartItem, type CartAddition, type CartItem } from "./cartEngine"
 import CharacterCounter from "@/components/CharacterCounter"
@@ -55,19 +53,9 @@ export default function AdditionsModal({
     setIsImageExpanded(true)
   }
 
-  // Capture phase: the base-ui Dialog underneath also listens for Escape and must not see this one.
-  useEffect(() => {
-    if (!isImageExpanded) return
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation()
-        setIsImageExpanded(false)
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown, true)
-    return () => window.removeEventListener("keydown", handleKeyDown, true)
-  }, [isImageExpanded])
-
+  // The nested dialog's focus manager skips elements without layout (jsdom) and
+  // is not guaranteed to land on the close button, so move focus explicitly and
+  // hand it back to the trigger. Keeps the lightbox usable in both environments.
   useEffect(() => {
     if (isImageExpanded) {
       lightboxCloseBtnRef.current?.focus()
@@ -144,8 +132,7 @@ export default function AdditionsModal({
   return (
     <Dialog
       open
-      modal={!isImageExpanded}
-      disablePointerDismissal={isImageExpanded}
+      modal
       onOpenChange={(open) => {
         if (!open) {
           if (isImageExpanded) return
@@ -380,53 +367,51 @@ export default function AdditionsModal({
             </Button>
           </div>
         </footer>
+      {/* Fullscreen Lightbox / Expanded Image.
+          A nested dialog, not a hand-rolled portaled overlay: base-ui keeps the
+          focus trap, Escape, the return focus and both body scroll locks
+          ref-counted (`--nested-dialogs`), so the parent never has to leave
+          modal mode and can never leave the page locked behind it. */}
+      {product.src && (
+        <Dialog open={isImageExpanded} onOpenChange={setIsImageExpanded} modal>
+          <DialogContent
+            showCloseButton={false}
+            aria-label={`Foto ampliada de ${product.name}`}
+            className="inset-0 z-60 flex h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 items-center justify-center gap-0 overflow-hidden bg-black/90 p-4 text-white ring-0 sm:max-w-none"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIsImageExpanded(false)
+            }}
+          >
+            <DialogTitle className="sr-only">Foto ampliada de {product.name}</DialogTitle>
+            <button
+              ref={lightboxCloseBtnRef}
+              type="button"
+              onClick={() => setIsImageExpanded(false)}
+              aria-label="Cerrar vista previa"
+              className="absolute top-4 right-4 z-70 inline-flex size-11 items-center justify-center rounded-full bg-white/20 hover:bg-white/30 text-white backdrop-blur-md transition-all active:scale-95 cursor-pointer"
+            >
+              <X className="size-6" />
+            </button>
+            <div className="relative max-h-[85vh] max-w-[90vw] overflow-hidden rounded-2xl shadow-2xl">
+              <img
+                src={resolveImageUrl(product.src)}
+                alt={product.name}
+                className="max-h-[85vh] max-w-[90vw] object-contain rounded-2xl select-none"
+              />
+              <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-4 sm:p-5 text-white">
+                <p className="text-base sm:text-lg font-bold">{product.name}</p>
+                {product.description && (
+                  <p className="mt-1 text-sm text-white/85 leading-relaxed">
+                    {product.description}
+                  </p>
+                )}
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
       </DialogContent>
 
-      {/* Fullscreen Lightbox / Expanded Image */}
-      {isImageExpanded && product.src && typeof document !== "undefined" && createPortal(
-        <ModalShell
-          aria-label={`Foto ampliada de ${product.name}`}
-          className="fixed inset-0 z-60 flex items-center justify-center bg-black/90 p-4 animate-in fade-in-0 duration-150"
-          onClick={(e) => {
-            e.stopPropagation()
-            setIsImageExpanded(false)
-          }}
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <button
-            ref={lightboxCloseBtnRef}
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              setIsImageExpanded(false)
-            }}
-            aria-label="Cerrar vista previa"
-            className="absolute top-4 right-4 z-70 inline-flex size-11 items-center justify-center rounded-full bg-white/20 hover:bg-white/30 text-white backdrop-blur-md transition-all active:scale-95 cursor-pointer"
-          >
-            <X className="size-6" />
-          </button>
-          <div
-            className="relative max-h-[85vh] max-w-[90vw] overflow-hidden rounded-2xl shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-          >
-            <img
-              src={resolveImageUrl(product.src)}
-              alt={product.name}
-              className="max-h-[85vh] max-w-[90vw] object-contain rounded-2xl select-none"
-            />
-            <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-4 sm:p-5 text-white">
-              <p className="text-base sm:text-lg font-bold">{product.name}</p>
-              {product.description && (
-                <p className="mt-1 text-sm text-white/85 leading-relaxed">
-                  {product.description}
-                </p>
-              )}
-            </div>
-          </div>
-        </ModalShell>,
-        document.body
-      )}
     </Dialog>
   )
 }
