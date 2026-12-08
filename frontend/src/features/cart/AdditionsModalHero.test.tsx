@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest"
-import { render, screen, cleanup, fireEvent } from "@testing-library/react"
+import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react"
 import AdditionsModal from "./AdditionsModal"
 import { RestaurantProvider } from "@/context/RestaurantContext"
 import type { MenuItem } from "@/types/restaurant"
@@ -110,7 +110,7 @@ describe("AdditionsModal Hero & Lightbox Behavior", () => {
     expect(document.activeElement).toBe(expandBtn)
   })
 
-  it("manages focus and ensures lightbox is accessible when opened and closed", () => {
+  it("manages focus and ensures lightbox is accessible when opened and closed", async () => {
     render(
       <RestaurantProvider>
         <AdditionsModal
@@ -127,8 +127,10 @@ describe("AdditionsModal Hero & Lightbox Behavior", () => {
     const lightbox = screen.getByLabelText(`Foto ampliada de ${dummyProduct.name}`)
     const closeBtn = screen.getByRole("button", { name: "Cerrar vista previa" })
 
-    // Focus is moved to the close button
-    expect(document.activeElement).toBe(closeBtn)
+    // Focus is moved to the close button. The lightbox is a nested dialog, whose
+    // popup mounts a frame later than its trigger's state update, so the focus
+    // move is observable asynchronously.
+    await waitFor(() => expect(document.activeElement).toBe(closeBtn))
 
     // Lightbox is accessible (not marked aria-hidden="true", does not have inert)
     expect(lightbox.getAttribute("aria-hidden")).not.toBe("true")
@@ -136,8 +138,10 @@ describe("AdditionsModal Hero & Lightbox Behavior", () => {
 
     // When closed, focus returns to the expand button
     fireEvent.click(closeBtn)
-    expect(screen.queryByLabelText(`Foto ampliada de ${dummyProduct.name}`)).toBeNull()
-    expect(document.activeElement).toBe(expandBtn)
+    await waitFor(() =>
+      expect(screen.queryByLabelText(`Foto ampliada de ${dummyProduct.name}`)).toBeNull()
+    )
+    await waitFor(() => expect(document.activeElement).toBe(expandBtn))
   })
 
   it("renders the lightbox outside the AdditionsModal role=dialog element", () => {
